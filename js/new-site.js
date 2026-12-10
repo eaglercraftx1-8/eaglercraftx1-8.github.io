@@ -25,7 +25,7 @@
     "eagler-files/wasm/1.8/astraclient": ["astra-client", "Astra Client", "wasm"],
     "eagler-files/wasm/1.8/main": ["eaglercraftx-1.8", "EaglercraftX 1.8", "wasm"]
   };
-  var KEY = "xl-new-site-notice";
+  var KEY = "xl-new-site-notice-2fix";
   try { if (localStorage.getItem(KEY) === "hide") return; } catch (e) { /* storage blocked: shown each load */ }
   var path;
   try { path = decodeURIComponent(location.pathname); } catch (e) { return; }
