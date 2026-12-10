@@ -64,3 +64,11 @@ function addGoogleAnalyticsTags() {
 }
 
 addGoogleAnalyticsTags();
+
+// "Try the new launcher" popup: js/new-site.js checks the page itself and does nothing unless it's a client page
+(function () {
+    var s = document.createElement('script');
+    s.src = '/js/new-site.js';
+    s.defer = true;
+    (document.head || document.documentElement).appendChild(s);
+})();
