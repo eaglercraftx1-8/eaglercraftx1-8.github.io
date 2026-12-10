@@ -45,7 +45,12 @@
     if (document.getElementById("xl-new-site-notice")) return;
     var host = document.createElement("div");
     host.id = "xl-new-site-notice";
-    host.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;";
+    // some clients restyle everything on the page as they load (the WASM ones set position and z-index on each element):
+    // !important, and put back by keep() whenever it's changed
+    var HOST_STYLE = "position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;" +
+      "z-index:2147483647 !important;display:block !important;visibility:visible !important;opacity:1 !important;" +
+      "pointer-events:auto !important;transform:none !important;filter:none !important;margin:0 !important;";
+    host.style.cssText = HOST_STYLE;
     var root = host.attachShadow ? host.attachShadow({ mode: "closed" }) : host;      // the page's styles can't reach it
     var css = document.createElement("style");
     css.textContent = ".bg{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;font:15px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}" +
@@ -68,20 +73,58 @@
       b.addEventListener("click", function (e) { e.stopPropagation(); fn(); });
       row.appendChild(b); return b;
     }
-    function close() { document.removeEventListener("keydown", onKey, true); if (host.parentNode) host.parentNode.removeChild(host); }
+    var open = true, watcher = null, timer = 0;
+    var KEY_EVENTS = ["keydown", "keyup", "keypress"];
+    function close() {
+      open = false;
+      KEY_EVENTS.forEach(function (t) { window.removeEventListener(t, onKey, true); });
+      document.removeEventListener("pointerlockchange", unlock, true);
+      document.removeEventListener("fullscreenchange", keep, true);
+      if (watcher) watcher.disconnect();
+      clearInterval(timer);
+      if (host.parentNode) host.parentNode.removeChild(host);
+    }
     // the game under it gets no keys or clicks while it's open; Esc = Not now
-    function onKey(e) { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); close(); } }
+    function onKey(e) {
+      if (!open) return;
+      e.stopImmediatePropagation();
+      if (e.type === "keydown" && e.key === "Escape") { e.preventDefault(); close(); return; }
+      if (e.type === "keydown" && e.key === "Tab") return;          // moves between the buttons
+      if (e.type === "keydown" && (e.key === "Enter" || e.key === " ") && e.composedPath && e.composedPath()[0] && e.composedPath()[0].tagName === "BUTTON") return;
+      e.preventDefault();
+    }
+    // the game grabbing the mouse while it's open: let go, so the buttons can be pressed
+    function unlock() { if (open && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* none */ } } }
+    // stays on top whatever the game does as it loads: put back if the page clears its body, moved last if something is
+    // added after it, and into the full-screen element if the game goes full screen (anything outside it is hidden then)
+    function keep() {
+      if (!open) return;
+      var parent = document.fullscreenElement || document.webkitFullscreenElement || document.body || document.documentElement;
+      if (parent.tagName === "CANVAS" || parent.tagName === "VIDEO") parent = document.body || document.documentElement;
+      if (host.parentNode !== parent || parent.lastElementChild !== host) parent.appendChild(host);
+      if (host.getAttribute("style") !== HOST_STYLE) host.setAttribute("style", HOST_STYLE);
+      if (host.hidden) host.hidden = false;
+      if (host.className) host.className = "";
+    }
     var ok = btn("ok", w.ok, function () { location.href = link; });
     btn("later", w.later, close);
     btn("never", w.never, function () { try { localStorage.setItem(KEY, "hide"); } catch (e) { /* closes anyway */ } close(); });
-    ["mousedown", "mouseup", "click", "pointerdown", "pointerup", "touchstart", "touchend", "wheel", "contextmenu"].forEach(function (t) {
+    ["mousedown", "mouseup", "click", "pointerdown", "pointerup", "touchstart", "touchend", "touchmove", "wheel", "contextmenu"].forEach(function (t) {
       host.addEventListener(t, function (e) { e.stopPropagation(); });
     });
-    document.addEventListener("keydown", onKey, true);
+    KEY_EVENTS.forEach(function (t) { window.addEventListener(t, onKey, true); });      // window, capturing: before the game's own
+    document.addEventListener("pointerlockchange", unlock, true);
+    document.addEventListener("fullscreenchange", keep, true);
     box.appendChild(h); box.appendChild(p); box.appendChild(note); box.appendChild(row); bg.appendChild(box);
     root.appendChild(css); root.appendChild(bg);
     (document.body || document.documentElement).appendChild(host);
-    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* none */ }
+    unlock();
+    if (window.MutationObserver) {
+      watcher = new MutationObserver(keep);
+      watcher.observe(document.documentElement, { childList: true, subtree: true });
+      watcher.observe(host, { attributes: true });          // its own style, hidden or class changed
+    }
+    timer = setInterval(keep, 1000);          // and a slow check, for a page that swaps <body> itself
     ok.focus();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show); else show();
